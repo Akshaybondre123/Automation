@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   DepartmentMetrics,
   ServiceJob,
@@ -6,6 +6,15 @@ import {
   Alert,
   ChartDataPoint,
   LoadingState,
+  // New Service Dashboard Types
+  ServiceDashboardData,
+  BranchMetrics,
+  MechanicalServiceMetrics,
+  BodyshopMetrics,
+  SparesMetrics,
+  ServiceDashboardFilters,
+  BranchName,
+  ServiceAlert,
 } from "@/lib/types";
 import {
   getMetricsService,
@@ -13,6 +22,8 @@ import {
   getServiceAdvisorService,
   getAlertService,
   getErrorService,
+  // New Service Dashboard Service
+  getServiceDashboardService,
 } from "@/lib/services/container";
 import {
   JobFilters,
@@ -140,20 +151,25 @@ export function useServiceJobs(filters?: JobFilters) {
   const errorService = getErrorService();
 
   // Memoize filters to prevent unnecessary re-renders
-  const memoizedFilters = useMemo(() => filters, [
-    filters?.status?.join(',') || '',
-    filters?.advisor || '',
-    filters?.dateRange?.start?.toISOString() || '',
-    filters?.dateRange?.end?.toISOString() || '',
-    filters?.search || '',
-  ]);
+  const memoizedFilters = useMemo(
+    () => filters,
+    [
+      filters?.status?.join(",") || "",
+      filters?.advisor || "",
+      filters?.dateRange?.start?.toISOString() || "",
+      filters?.dateRange?.end?.toISOString() || "",
+      filters?.search || "",
+    ]
+  );
 
   const fetchJobs = useCallback(
     async (newFilters?: JobFilters) => {
       try {
         setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-        const response = await serviceJobService.getJobs(newFilters || memoizedFilters);
+        const response = await serviceJobService.getJobs(
+          newFilters || memoizedFilters
+        );
         if (!response.success) {
           throw new Error(
             response.errors?.join(", ") || "Failed to fetch service jobs"
@@ -329,18 +345,19 @@ export function useAlerts(filters?: AlertFilters) {
   const errorService = getErrorService();
 
   // Memoize filters to prevent unnecessary re-renders
-  const memoizedFilters = useMemo(() => filters, [
-    filters?.type?.join(','),
-    filters?.priority?.join(','),
-    filters?.isRead,
-  ]);
+  const memoizedFilters = useMemo(
+    () => filters,
+    [filters?.type?.join(","), filters?.priority?.join(","), filters?.isRead]
+  );
 
   const fetchAlerts = useCallback(
     async (newFilters?: AlertFilters) => {
       try {
         setState((prev) => ({ ...prev, isLoading: true, error: null }));
 
-        const response = await alertService.getAlerts(newFilters || memoizedFilters);
+        const response = await alertService.getAlerts(
+          newFilters || memoizedFilters
+        );
         if (!response.success) {
           throw new Error(
             response.errors?.join(", ") || "Failed to fetch alerts"
@@ -449,6 +466,293 @@ export function useAlerts(filters?: AlertFilters) {
     markAsRead,
     dismissAlert,
     createAlert,
+    unreadCount: getUnreadCount(),
+  };
+}
+
+/**
+ * NEW: Hook for managing Service Dashboard data
+ */
+export function useServiceDashboard(initialFilters?: ServiceDashboardFilters) {
+  const [dashboardData, setDashboardData] =
+    useState<ServiceDashboardData | null>(null);
+  const [selectedBranch, setSelectedBranch] = useState<BranchName | "ALL">(
+    initialFilters?.branch || "ALL"
+  );
+  const [selectedPeriod, setSelectedPeriod] = useState<
+    "daily" | "weekly" | "monthly"
+  >(initialFilters?.period || "daily");
+  const [state, setState] = useState<LoadingState>({
+    isLoading: false,
+    error: null,
+  });
+
+  const serviceDashboardService = getServiceDashboardService();
+  const errorService = getErrorService();
+
+  // Create stable references for the services
+  const stableServiceDashboardService = useMemo(
+    () => serviceDashboardService,
+    []
+  );
+  const stableErrorService = useMemo(() => errorService, []);
+
+  const fetchDashboardData = useCallback(
+    async (filters?: ServiceDashboardFilters) => {
+      try {
+        setState((prev) => ({ ...prev, isLoading: true, error: null }));
+
+        const filterToUse = filters || {
+          branch: selectedBranch,
+          period: selectedPeriod,
+          ...initialFilters,
+        };
+
+        const response = await stableServiceDashboardService.getDashboardData(
+          filterToUse
+        );
+
+        if (!response.success) {
+          throw new Error(
+            response.errors?.join(", ") || "Failed to fetch dashboard data"
+          );
+        }
+
+        setDashboardData(response.data);
+        // Only update state if the response data differs from current state
+        if (response.data.selectedBranch !== selectedBranch) {
+          setSelectedBranch(response.data.selectedBranch);
+        }
+        if (response.data.selectedPeriod !== selectedPeriod) {
+          setSelectedPeriod(response.data.selectedPeriod);
+        }
+        setState((prev) => ({ ...prev, isLoading: false }));
+      } catch (error) {
+        const errorMessage =
+          error instanceof Error
+            ? error.message
+            : "Failed to fetch dashboard data";
+        setState((prev) => ({
+          ...prev,
+          error: errorMessage,
+          isLoading: false,
+        }));
+        stableErrorService.handleError(error as Error);
+      }
+    },
+    [
+      stableServiceDashboardService,
+      stableErrorService,
+      selectedBranch,
+      selectedPeriod,
+      initialFilters,
+    ]
+  );
+
+  const setBranch = useCallback(
+    async (branch: BranchName | "ALL") => {
+      setSelectedBranch(branch);
+      await fetchDashboardData({
+        branch,
+        period: selectedPeriod,
+        ...initialFilters,
+      });
+    },
+    [fetchDashboardData, selectedPeriod, initialFilters]
+  );
+
+  const setPeriod = useCallback(
+    async (period: "daily" | "weekly" | "monthly") => {
+      setSelectedPeriod(period);
+      await fetchDashboardData({
+        branch: selectedBranch,
+        period,
+        ...initialFilters,
+      });
+    },
+    [fetchDashboardData, selectedBranch, initialFilters]
+  );
+
+  const refreshData = useCallback(async () => {
+    await fetchDashboardData({
+      branch: selectedBranch,
+      period: selectedPeriod,
+      refreshTimestamp: new Date(),
+      ...initialFilters,
+    });
+  }, [fetchDashboardData, selectedBranch, selectedPeriod, initialFilters]);
+
+  const getBranchMetrics = useCallback(
+    async (branch: BranchName) => {
+      try {
+        const response = await stableServiceDashboardService.getBranchMetrics(
+          branch
+        );
+        if (!response.success) {
+          throw new Error(
+            response.errors?.join(", ") || "Failed to fetch branch metrics"
+          );
+        }
+        return response.data;
+      } catch (error) {
+        stableErrorService.handleError(error as Error);
+        return null;
+      }
+    },
+    [stableServiceDashboardService, stableErrorService]
+  );
+
+  // Use a ref to track if initial fetch has happened to prevent multiple calls
+  const hasFetchedRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasFetchedRef.current) {
+      hasFetchedRef.current = true;
+      fetchDashboardData();
+    }
+  }, []); // Empty dependency array to run only once
+
+  return {
+    dashboardData,
+    selectedBranch,
+    selectedPeriod,
+    loading: state.isLoading,
+    error: state.error,
+    setBranch,
+    setPeriod,
+    refreshData,
+    getBranchMetrics,
+    refetch: fetchDashboardData,
+  };
+}
+
+/**
+ * Hook for managing specific department data
+ */
+export function useDepartmentData(
+  department: "mechanical" | "bodyshop" | "spares",
+  branch?: BranchName | "ALL"
+) {
+  const [departmentData, setDepartmentData] = useState<
+    MechanicalServiceMetrics | BodyshopMetrics | SparesMetrics | null
+  >(null);
+  const [state, setState] = useState<LoadingState>({
+    isLoading: false,
+    error: null,
+  });
+
+  const serviceDashboardService = getServiceDashboardService();
+  const errorService = getErrorService();
+
+  const fetchDepartmentData = useCallback(async () => {
+    try {
+      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+
+      let response;
+      switch (department) {
+        case "mechanical":
+          response = await serviceDashboardService.getMechanicalServiceData(
+            branch
+          );
+          break;
+        case "bodyshop":
+          response = await serviceDashboardService.getBodyshopData(branch);
+          break;
+        case "spares":
+          response = await serviceDashboardService.getSparesData(branch);
+          break;
+      }
+
+      if (!response.success) {
+        throw new Error(
+          response.errors?.join(", ") || `Failed to fetch ${department} data`
+        );
+      }
+
+      setDepartmentData(response.data);
+      setState((prev) => ({ ...prev, isLoading: false }));
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : `Failed to fetch ${department} data`;
+      setState((prev) => ({
+        ...prev,
+        error: errorMessage,
+        isLoading: false,
+      }));
+      errorService.handleError(error as Error);
+    }
+  }, [serviceDashboardService, errorService, department, branch]);
+
+  useEffect(() => {
+    fetchDepartmentData();
+  }, [fetchDepartmentData]);
+
+  return {
+    departmentData,
+    loading: state.isLoading,
+    error: state.error,
+    refetch: fetchDepartmentData,
+  };
+}
+
+/**
+ * Hook for managing Service Dashboard alerts
+ */
+export function useServiceAlerts(branch?: BranchName, department?: string) {
+  const [alerts, setAlerts] = useState<ServiceAlert[]>([]);
+  const [state, setState] = useState<LoadingState>({
+    isLoading: false,
+    error: null,
+  });
+
+  const serviceDashboardService = getServiceDashboardService();
+  const errorService = getErrorService();
+
+  const fetchAlerts = useCallback(async () => {
+    try {
+      setState((prev) => ({ ...prev, isLoading: true, error: null }));
+
+      const response = await serviceDashboardService.getServiceAlerts(
+        branch,
+        department
+      );
+      if (!response.success) {
+        throw new Error(
+          response.errors?.join(", ") || "Failed to fetch service alerts"
+        );
+      }
+
+      setAlerts(response.data);
+      setState((prev) => ({ ...prev, isLoading: false }));
+    } catch (error) {
+      const errorMessage =
+        error instanceof Error
+          ? error.message
+          : "Failed to fetch service alerts";
+      setState((prev) => ({
+        ...prev,
+        error: errorMessage,
+        isLoading: false,
+      }));
+      errorService.handleError(error as Error);
+    }
+  }, [serviceDashboardService, errorService, branch, department]);
+
+  const getUnreadCount = useCallback((): number => {
+    return alerts.filter((alert) => !alert.isRead).length;
+  }, [alerts]);
+
+  useEffect(() => {
+    fetchAlerts();
+  }, [fetchAlerts]);
+
+  return {
+    alerts,
+    loading: state.isLoading,
+    error: state.error,
+    refetch: fetchAlerts,
     unreadCount: getUnreadCount(),
   };
 }

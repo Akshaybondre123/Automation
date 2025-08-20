@@ -10,6 +10,8 @@ import {
   IServiceJobService,
   IServiceAdvisorService,
   IAlertService,
+  // New Service Dashboard Interface
+  IServiceDashboardService,
 } from "./data-interfaces";
 import {
   MockAuthenticationService,
@@ -23,6 +25,8 @@ import {
   MockServiceJobService,
   MockServiceAdvisorService,
   MockAlertService,
+  // New Service Dashboard Implementation
+  MockServiceDashboardService,
 } from "./data-implementations";
 
 // Service Container for Dependency Injection
@@ -69,6 +73,8 @@ export const ServiceKeys = {
   SERVICE_JOBS: "serviceJobs",
   SERVICE_ADVISORS: "serviceAdvisors",
   ALERTS: "alerts",
+  // New Service Dashboard Key
+  SERVICE_DASHBOARD: "serviceDashboard",
 } as const;
 
 // Create and configure the service container
@@ -99,6 +105,12 @@ export function createServiceContainer(): ServiceContainer {
     () => new MockServiceAdvisorService()
   );
   container.register(ServiceKeys.ALERTS, () => new MockAlertService());
+
+  // Register new Service Dashboard service
+  container.register(
+    ServiceKeys.SERVICE_DASHBOARD,
+    () => new MockServiceDashboardService()
+  );
 
   return container;
 }
@@ -157,4 +169,11 @@ export function getServiceAdvisorService(): IServiceAdvisorService {
 
 export function getAlertService(): IAlertService {
   return getServiceContainer().resolve<IAlertService>(ServiceKeys.ALERTS);
+}
+
+// New Service Dashboard convenience function
+export function getServiceDashboardService(): IServiceDashboardService {
+  return getServiceContainer().resolve<IServiceDashboardService>(
+    ServiceKeys.SERVICE_DASHBOARD
+  );
 }

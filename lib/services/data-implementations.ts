@@ -3,6 +3,8 @@ import {
   IServiceJobService,
   IServiceAdvisorService,
   IAlertService,
+  // New Service Dashboard Interface
+  IServiceDashboardService,
   JobFilters,
   AlertFilters,
   AdvisorStats,
@@ -15,6 +17,17 @@ import {
   ChartDataPoint,
   ApiResponse,
   PaginatedResponse,
+  // New Service Dashboard Types
+  ServiceDashboardData,
+  BranchMetrics,
+  MechanicalServiceMetrics,
+  BodyshopMetrics,
+  SparesMetrics,
+  ServiceDashboardFilters,
+  BranchName,
+  DateRange,
+  GDMSROData,
+  ServiceAlert,
 } from "@/lib/types";
 import {
   mockMetrics,
@@ -23,6 +36,13 @@ import {
   businessAlerts,
   monthlyRevenueData,
   salesByModel,
+  // New Service Dashboard Mock Data
+  mockServiceDashboardData,
+  palanpurBranchData,
+  deesaBranchData,
+  patanBranchData,
+  serviceAlerts,
+  mockGDMSData,
 } from "@/lib/mock-data";
 
 // Mock Metrics Service Implementation
@@ -37,62 +57,70 @@ export class MockMetricsService implements IMetricsService {
           avgDealValue: { current: mockMetrics.sales.avgDealValue },
           topModel: {
             name: mockMetrics.sales.topModel,
-            sales: mockMetrics.sales.topModelSales
-          }
+            sales: mockMetrics.sales.topModelSales,
+          },
         },
         service: {
           totalRevenue: { current: mockMetrics.service.totalRevenue },
           jobsCompleted: { current: mockMetrics.service.jobsCompleted },
           avgJobValue: { current: mockMetrics.service.avgJobValue },
-          customerSatisfaction: { current: mockMetrics.service.customerSatisfaction }
+          customerSatisfaction: {
+            current: mockMetrics.service.customerSatisfaction,
+          },
         },
         insurance: {
           totalRevenue: { current: mockMetrics.insurance.totalRevenue },
           policiesTotal: { current: mockMetrics.insurance.policiesTotal },
           renewalRate: { current: mockMetrics.insurance.renewalRate },
-          avgPremium: { current: mockMetrics.insurance.avgPremium }
-        }
+          avgPremium: { current: mockMetrics.insurance.avgPremium },
+        },
       };
 
       return {
         success: true,
-        data: departmentMetrics
+        data: departmentMetrics,
       };
     } catch (error) {
       return {
         success: false,
         data: {} as DepartmentMetrics,
-        errors: ['Failed to fetch department metrics']
+        errors: ["Failed to fetch department metrics"],
       };
     }
   }
 
-  async getRevenueData(department?: string): Promise<ApiResponse<ChartDataPoint[]>> {
+  async getRevenueData(
+    department?: string
+  ): Promise<ApiResponse<ChartDataPoint[]>> {
     try {
       let data: ChartDataPoint[] = [];
 
-      if (!department || department === 'all') {
-        data = monthlyRevenueData.map(item => ({
+      if (!department || department === "all") {
+        data = monthlyRevenueData.map((item) => ({
           label: item.month,
           value: item.sales + item.service + item.insurance,
-          metadata: { sales: item.sales, service: item.service, insurance: item.insurance }
+          metadata: {
+            sales: item.sales,
+            service: item.service,
+            insurance: item.insurance,
+          },
         }));
       } else {
-        data = monthlyRevenueData.map(item => ({
+        data = monthlyRevenueData.map((item) => ({
           label: item.month,
-          value: item[department as keyof typeof item] as number || 0
+          value: (item[department as keyof typeof item] as number) || 0,
         }));
       }
 
       return {
         success: true,
-        data
+        data,
       };
     } catch (error) {
       return {
         success: false,
         data: [],
-        errors: ['Failed to fetch revenue data']
+        errors: ["Failed to fetch revenue data"],
       };
     }
   }
@@ -101,31 +129,37 @@ export class MockMetricsService implements IMetricsService {
     try {
       const data: ChartDataPoint[] = [
         {
-          label: 'Sales',
-          value: (mockMetrics.sales.totalRevenue / mockMetrics.sales.target) * 100,
-          color: '#3b82f6'
+          label: "Sales",
+          value:
+            (mockMetrics.sales.totalRevenue / mockMetrics.sales.target) * 100,
+          color: "#3b82f6",
         },
         {
-          label: 'Service',
-          value: (mockMetrics.service.totalRevenue / mockMetrics.service.target) * 100,
-          color: '#f59e0b'
+          label: "Service",
+          value:
+            (mockMetrics.service.totalRevenue / mockMetrics.service.target) *
+            100,
+          color: "#f59e0b",
         },
         {
-          label: 'Insurance',
-          value: (mockMetrics.insurance.totalRevenue / mockMetrics.insurance.target) * 100,
-          color: '#84cc16'
-        }
+          label: "Insurance",
+          value:
+            (mockMetrics.insurance.totalRevenue /
+              mockMetrics.insurance.target) *
+            100,
+          color: "#84cc16",
+        },
       ];
 
       return {
         success: true,
-        data
+        data,
       };
     } catch (error) {
       return {
         success: false,
         data: [],
-        errors: ['Failed to fetch target progress']
+        errors: ["Failed to fetch target progress"],
       };
     }
   }
@@ -548,6 +582,542 @@ export class MockAlertService implements IAlertService {
         success: false,
         data: {} as Alert,
         errors: ["Failed to create alert"],
+      };
+    }
+  }
+}
+
+// NEW: Mock Service Dashboard Service Implementation
+export class MockServiceDashboardService implements IServiceDashboardService {
+  private dashboardData: ServiceDashboardData = mockServiceDashboardData;
+
+  async getDashboardData(
+    filters?: ServiceDashboardFilters
+  ): Promise<ApiResponse<ServiceDashboardData>> {
+    try {
+      // Simulate filtering based on branch and period
+      let data = { ...this.dashboardData };
+
+      if (filters?.branch && filters.branch !== "ALL") {
+        const branchData = data.branches.find(
+          (b) => b.branchName === filters.branch
+        );
+        if (branchData) {
+          data = {
+            ...data,
+            selectedBranch: filters.branch,
+            branches: [branchData],
+            consolidated: undefined, // Single branch view doesn't need consolidated data
+          };
+        }
+      } else {
+        data.selectedBranch = "ALL";
+      }
+
+      if (filters?.period) {
+        data.selectedPeriod = filters.period;
+      }
+
+      // Update last refreshed timestamp if refreshTimestamp is provided
+      if (filters?.refreshTimestamp) {
+        data.lastUpdated = filters.refreshTimestamp;
+
+        // Simulate slight data variations on refresh
+        data.branches = data.branches.map((branch) => ({
+          ...branch,
+          branchSummary: {
+            ...branch.branchSummary,
+            totalRevenue:
+              branch.branchSummary.totalRevenue + (Math.random() - 0.5) * 5000,
+            efficiency: Math.max(
+              75,
+              Math.min(
+                95,
+                branch.branchSummary.efficiency + (Math.random() - 0.5) * 3
+              )
+            ),
+          },
+        }));
+      }
+
+      return {
+        success: true,
+        data,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: {} as ServiceDashboardData,
+        errors: ["Failed to fetch service dashboard data"],
+      };
+    }
+  }
+
+  async getBranchMetrics(
+    branch: BranchName,
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BranchMetrics>> {
+    try {
+      let branchData: BranchMetrics;
+
+      switch (branch) {
+        case "Palanpur":
+          branchData = palanpurBranchData;
+          break;
+        case "Deesa":
+          branchData = deesaBranchData;
+          break;
+        case "Patan":
+          branchData = patanBranchData;
+          break;
+        default:
+          return {
+            success: false,
+            data: {} as BranchMetrics,
+            errors: ["Invalid branch name"],
+          };
+      }
+
+      return {
+        success: true,
+        data: branchData,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: {} as BranchMetrics,
+        errors: ["Failed to fetch branch metrics"],
+      };
+    }
+  }
+
+  async getAllBranchesMetrics(
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BranchMetrics[]>> {
+    try {
+      return {
+        success: true,
+        data: [palanpurBranchData, deesaBranchData, patanBranchData],
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: [],
+        errors: ["Failed to fetch all branches metrics"],
+      };
+    }
+  }
+
+  async getMechanicalServiceData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<MechanicalServiceMetrics>> {
+    try {
+      if (!branch || branch === "ALL") {
+        // Aggregate data from all branches
+        const allBranches = [
+          palanpurBranchData,
+          deesaBranchData,
+          patanBranchData,
+        ];
+        const aggregated: MechanicalServiceMetrics = {
+          totalROsToday: {
+            free: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.free,
+              0
+            ),
+            paid: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.paid,
+              0
+            ),
+            runningRepair: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.runningRepair,
+              0
+            ),
+            labourValue: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.labourValue,
+              0
+            ),
+            partsValue: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.partsValue,
+              0
+            ),
+            totalValue: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.totalROsToday.totalValue,
+              0
+            ),
+          },
+          advisorMetrics: allBranches.flatMap(
+            (b) => b.mechanical.advisorMetrics
+          ),
+          bookingConversion: {
+            totalBookings: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.bookingConversion.totalBookings,
+              0
+            ),
+            roFromBookings: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.bookingConversion.roFromBookings,
+              0
+            ),
+            roFromWalkIns: allBranches.reduce(
+              (sum, b) => sum + b.mechanical.bookingConversion.roFromWalkIns,
+              0
+            ),
+            conversionRate:
+              allBranches.reduce(
+                (sum, b) => sum + b.mechanical.bookingConversion.conversionRate,
+                0
+              ) / allBranches.length,
+            trend: {
+              bookings: allBranches.reduce(
+                (sum, b) => sum + b.mechanical.bookingConversion.trend.bookings,
+                0
+              ),
+              conversions: allBranches.reduce(
+                (sum, b) =>
+                  sum + b.mechanical.bookingConversion.trend.conversions,
+                0
+              ),
+            },
+          },
+          dailyTrends: palanpurBranchData.mechanical.dailyTrends, // Use main branch trends for consolidated view
+        };
+
+        return {
+          success: true,
+          data: aggregated,
+        };
+      } else {
+        const branchResponse = await this.getBranchMetrics(branch);
+        if (!branchResponse.success) {
+          return {
+            success: false,
+            data: {} as MechanicalServiceMetrics,
+            errors: branchResponse.errors,
+          };
+        }
+
+        return {
+          success: true,
+          data: branchResponse.data.mechanical,
+        };
+      }
+    } catch (error) {
+      return {
+        success: false,
+        data: {} as MechanicalServiceMetrics,
+        errors: ["Failed to fetch mechanical service data"],
+      };
+    }
+  }
+
+  async getBodyshopData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BodyshopMetrics>> {
+    try {
+      if (!branch || branch === "ALL") {
+        // Aggregate data from all branches
+        const allBranches = [
+          palanpurBranchData,
+          deesaBranchData,
+          patanBranchData,
+        ];
+        const aggregated: BodyshopMetrics = {
+          turnaroundTime: {
+            major:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.turnaroundTime.major,
+                0
+              ) / allBranches.length,
+            medium:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.turnaroundTime.medium,
+                0
+              ) / allBranches.length,
+            minor:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.turnaroundTime.minor,
+                0
+              ) / allBranches.length,
+            averageOverall:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.turnaroundTime.averageOverall,
+                0
+              ) / allBranches.length,
+          },
+          pendingCars: {
+            major: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingCars.major,
+              0
+            ),
+            medium: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingCars.medium,
+              0
+            ),
+            minor: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingCars.minor,
+              0
+            ),
+            total: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingCars.total,
+              0
+            ),
+          },
+          pendingReasons: {
+            parts: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingReasons.parts,
+              0
+            ),
+            insurance: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingReasons.insurance,
+              0
+            ),
+            customer: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingReasons.customer,
+              0
+            ),
+            technical: allBranches.reduce(
+              (sum, b) => sum + b.bodyshop.pendingReasons.technical,
+              0
+            ),
+          },
+          advisorPerformance: allBranches.flatMap(
+            (b) => b.bodyshop.advisorPerformance
+          ),
+          workloadDistribution: {
+            major:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.workloadDistribution.major,
+                0
+              ) / allBranches.length,
+            medium:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.workloadDistribution.medium,
+                0
+              ) / allBranches.length,
+            minor:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.workloadDistribution.minor,
+                0
+              ) / allBranches.length,
+          },
+          monthlyTargets: {
+            tatTarget:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.monthlyTargets.tatTarget,
+                0
+              ) / allBranches.length,
+            currentTAT:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.monthlyTargets.currentTAT,
+                0
+              ) / allBranches.length,
+            completionRate:
+              allBranches.reduce(
+                (sum, b) => sum + b.bodyshop.monthlyTargets.completionRate,
+                0
+              ) / allBranches.length,
+          },
+        };
+
+        return {
+          success: true,
+          data: aggregated,
+        };
+      } else {
+        const branchResponse = await this.getBranchMetrics(branch);
+        if (!branchResponse.success) {
+          return {
+            success: false,
+            data: {} as BodyshopMetrics,
+            errors: branchResponse.errors,
+          };
+        }
+
+        return {
+          success: true,
+          data: branchResponse.data.bodyshop,
+        };
+      }
+    } catch (error) {
+      return {
+        success: false,
+        data: {} as BodyshopMetrics,
+        errors: ["Failed to fetch bodyshop data"],
+      };
+    }
+  }
+
+  async getSparesData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<SparesMetrics>> {
+    try {
+      if (!branch || branch === "ALL") {
+        // Aggregate data from all branches
+        const allBranches = [
+          palanpurBranchData,
+          deesaBranchData,
+          patanBranchData,
+        ];
+        const aggregated: SparesMetrics = {
+          dailySales: {
+            accessories: allBranches.reduce(
+              (sum, b) => sum + b.spares.dailySales.accessories,
+              0
+            ),
+            spares: allBranches.reduce(
+              (sum, b) => sum + b.spares.dailySales.spares,
+              0
+            ),
+            total: allBranches.reduce(
+              (sum, b) => sum + b.spares.dailySales.total,
+              0
+            ),
+            margin:
+              allBranches.reduce(
+                (sum, b) => sum + b.spares.dailySales.margin,
+                0
+              ) / allBranches.length,
+          },
+          monthlyTarget: {
+            current: allBranches.reduce(
+              (sum, b) => sum + b.spares.monthlyTarget.current,
+              0
+            ),
+            target: allBranches.reduce(
+              (sum, b) => sum + b.spares.monthlyTarget.target,
+              0
+            ),
+            achievement:
+              allBranches.reduce(
+                (sum, b) => sum + b.spares.monthlyTarget.achievement,
+                0
+              ) / allBranches.length,
+            remainingDays: Math.max(
+              ...allBranches.map((b) => b.spares.monthlyTarget.remainingDays)
+            ),
+            dailyRequired: allBranches.reduce(
+              (sum, b) => sum + b.spares.monthlyTarget.dailyRequired,
+              0
+            ),
+          },
+          dailyAskingRate:
+            allBranches.reduce((sum, b) => sum + b.spares.dailyAskingRate, 0) /
+            allBranches.length,
+          topSellingItems: palanpurBranchData.spares.topSellingItems, // Use main branch data for consolidated
+          categoryBreakdown: palanpurBranchData.spares.categoryBreakdown, // Use main branch data for consolidated
+        };
+
+        return {
+          success: true,
+          data: aggregated,
+        };
+      } else {
+        const branchResponse = await this.getBranchMetrics(branch);
+        if (!branchResponse.success) {
+          return {
+            success: false,
+            data: {} as SparesMetrics,
+            errors: branchResponse.errors,
+          };
+        }
+
+        return {
+          success: true,
+          data: branchResponse.data.spares,
+        };
+      }
+    } catch (error) {
+      return {
+        success: false,
+        data: {} as SparesMetrics,
+        errors: ["Failed to fetch spares data"],
+      };
+    }
+  }
+
+  async getGDMSData(
+    date?: Date,
+    branch?: BranchName
+  ): Promise<ApiResponse<GDMSROData[]>> {
+    try {
+      let filteredData = [...mockGDMSData];
+
+      if (branch) {
+        filteredData = filteredData.filter((item) => item.branch === branch);
+      }
+
+      if (date) {
+        const targetDate = date.toDateString();
+        filteredData = filteredData.filter(
+          (item) => item.date.toDateString() === targetDate
+        );
+      }
+
+      return {
+        success: true,
+        data: filteredData,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: [],
+        errors: ["Failed to fetch GDMS data"],
+      };
+    }
+  }
+
+  async getServiceAlerts(
+    branch?: BranchName,
+    department?: string
+  ): Promise<ApiResponse<ServiceAlert[]>> {
+    try {
+      let filteredAlerts = [...serviceAlerts];
+
+      if (branch) {
+        filteredAlerts = filteredAlerts.filter(
+          (alert) => !alert.branch || alert.branch === branch
+        );
+      }
+
+      if (department) {
+        filteredAlerts = filteredAlerts.filter(
+          (alert) => alert.department === department
+        );
+      }
+
+      return {
+        success: true,
+        data: filteredAlerts,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: [],
+        errors: ["Failed to fetch service alerts"],
+      };
+    }
+  }
+
+  async refreshDashboardData(): Promise<ApiResponse<boolean>> {
+    try {
+      // Simulate data refresh - in real implementation, this would trigger data reload
+      await new Promise((resolve) => setTimeout(resolve, 1000)); // Simulate API delay
+
+      // Update timestamp
+      this.dashboardData.lastUpdated = new Date();
+
+      return {
+        success: true,
+        data: true,
+      };
+    } catch (error) {
+      return {
+        success: false,
+        data: false,
+        errors: ["Failed to refresh dashboard data"],
       };
     }
   }

@@ -1,103 +1,184 @@
 "use client"
 
-import React from "react"
+import React, { useState, useMemo } from "react"
 import { AuthGuard } from "@/components/auth-guard"
 import { DashboardLayout } from "@/components/dashboard-layout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { 
-  MetricsGrid, 
-  RevenueMetricCard, 
-  PerformanceMetricCard,
-  MetricFormatter 
-} from "@/components/ui/metric-cards"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-import { Progress } from "@/components/ui/progress"
-import {
+import { Badge } from "@/components/ui/badge"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { 
+  RefreshCw,
+  Target,
   Wrench,
-  Car,
-  Users,
   CheckCircle,
-  Clock,
-  Star
+  TrendingUp,
+  AlertTriangle
 } from "lucide-react"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts"
-import { useMetrics, useServiceJobs, useServiceAdvisors } from "@/hooks/use-data"
+import { useServiceDashboard, useServiceAlerts } from "@/hooks/use-data"
 import { useAuth } from "@/hooks/use-auth"
+import { BranchName } from "@/lib/types"
+import { 
+  KPICard, 
+  MechanicalSection, 
+  BodyshopSection, 
+  SparesSection, 
+  ExportButton,
+  DashboardSkeleton,
+  formatCurrency 
+} from "@/components/service-dashboard"
 
 export default function ServiceDashboard() {
   const { user } = useAuth()
-  const { 
-    metrics, 
-    loading: metricsLoading, 
-    error: metricsError 
-  } = useMetrics()
+  const [selectedBranch, setSelectedBranch] = useState<BranchName | "ALL">("ALL")
   
   const { 
-    jobs, 
-    loading: jobsLoading
-  } = useServiceJobs({ status: ['pending', 'in-progress', 'completed'] })
+    dashboardData, 
+    loading: dashboardLoading, 
+    error: dashboardError,
+    setBranch,
+    refreshData 
+  } = useServiceDashboard({ branch: selectedBranch })
   
   const { 
-    advisors, 
-    loading: advisorsLoading 
-  } = useServiceAdvisors()
+    alerts, 
+    unreadCount 
+  } = useServiceAlerts(selectedBranch !== "ALL" ? selectedBranch : undefined)
 
-  // Mock data for charts (would come from service layer in real implementation)
-  const departmentData = {
-    workshop: { revenue: 450000, revenuePercentage: 75, jobs: 156, avgTime: 2.5 },
-    bodyshop: { revenue: 280000, revenuePercentage: 60, jobs: 45, avgTime: 8.5 },
-    accessories: { revenue: 120000, revenuePercentage: 85, jobs: 33, avgTime: 1.2 }
+  // Get current branch data with proper typing
+  const currentBranchData = selectedBranch === "ALL" 
+    ? null 
+    : dashboardData?.branches?.find(b => b.branchName === selectedBranch)
+
+  // Aggregate data for ALL branches view
+  const aggregatedData = useMemo(() => {
+    if (selectedBranch !== "ALL" || !dashboardData?.branches) return null;
+    
+    return {
+      mechanical: {
+        totalROsToday: dashboardData.branches.reduce((acc, branch) => ({
+          free: acc.free + branch.mechanical.totalROsToday.free,
+          paid: acc.paid + branch.mechanical.totalROsToday.paid,
+          runningRepair: acc.runningRepair + branch.mechanical.totalROsToday.runningRepair,
+          labourValue: acc.labourValue + branch.mechanical.totalROsToday.labourValue,
+          partsValue: acc.partsValue + branch.mechanical.totalROsToday.partsValue,
+          totalValue: acc.totalValue + branch.mechanical.totalROsToday.totalValue,
+        }), { free: 0, paid: 0, runningRepair: 0, labourValue: 0, partsValue: 0, totalValue: 0 }),
+        advisorMetrics: dashboardData.branches.flatMap(b => b.mechanical.advisorMetrics),
+        bookingConversion: {
+          totalBookings: dashboardData.branches.reduce((acc, branch) => acc + branch.mechanical.bookingConversion.totalBookings, 0),
+          roFromBookings: dashboardData.branches.reduce((acc, branch) => acc + branch.mechanical.bookingConversion.roFromBookings, 0),
+          roFromWalkIns: dashboardData.branches.reduce((acc, branch) => acc + branch.mechanical.bookingConversion.roFromWalkIns, 0),
+          conversionRate: dashboardData.branches.reduce((acc, branch) => acc + branch.mechanical.bookingConversion.conversionRate, 0) / dashboardData.branches.length,
+        }
+      },
+      bodyshop: {
+        turnaroundTime: {
+          major: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.turnaroundTime.major, 0) / dashboardData.branches.length,
+          medium: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.turnaroundTime.medium, 0) / dashboardData.branches.length,
+          minor: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.turnaroundTime.minor, 0) / dashboardData.branches.length,
+          averageOverall: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.turnaroundTime.averageOverall, 0) / dashboardData.branches.length,
+        },
+        pendingCars: {
+          major: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingCars.major, 0),
+          medium: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingCars.medium, 0),
+          minor: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingCars.minor, 0),
+          total: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingCars.total, 0),
+        },
+        pendingReasons: {
+          parts: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingReasons.parts, 0),
+          insurance: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingReasons.insurance, 0),
+          customer: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingReasons.customer, 0),
+          technical: dashboardData.branches.reduce((acc, branch) => acc + branch.bodyshop.pendingReasons.technical, 0),
+        },
+        advisorPerformance: dashboardData.branches.flatMap(b => b.bodyshop.advisorPerformance),
+      },
+      spares: {
+        dailySales: {
+          accessories: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.dailySales.accessories, 0),
+          spares: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.dailySales.spares, 0),
+          total: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.dailySales.total, 0),
+          margin: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.dailySales.margin, 0) / dashboardData.branches.length,
+        },
+        monthlyTarget: {
+          current: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.monthlyTarget.current, 0),
+          target: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.monthlyTarget.target, 0),
+          achievement: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.monthlyTarget.achievement, 0) / dashboardData.branches.length,
+          remainingDays: Math.max(...dashboardData.branches.map(b => b.spares.monthlyTarget.remainingDays)),
+          dailyRequired: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.monthlyTarget.dailyRequired, 0),
+        },
+        dailyAskingRate: dashboardData.branches.reduce((acc, branch) => acc + branch.spares.dailyAskingRate, 0) / dashboardData.branches.length,
+      }
+    }
+  }, [selectedBranch, dashboardData])
+
+  // Properly typed display data
+  const displayData = selectedBranch === "ALL" ? aggregatedData : currentBranchData
+
+  // Helper function to safely get branch summary values - memoized to prevent re-renders
+  const getBranchSummaryValue = useMemo(() => {
+    return (key: 'totalRevenue' | 'totalJobs' | 'customerSatisfaction' | 'efficiency') => {
+      if (selectedBranch === "ALL") {
+        switch (key) {
+          case 'totalRevenue': return dashboardData?.consolidated?.totalRevenue || 0
+          case 'totalJobs': return dashboardData?.consolidated?.totalJobs || 0
+          case 'customerSatisfaction': return dashboardData?.consolidated?.avgCustomerSatisfaction || 0
+          case 'efficiency': return dashboardData?.consolidated?.avgEfficiency || 0
+        }
+      } else {
+        switch (key) {
+          case 'totalRevenue': return currentBranchData?.branchSummary?.totalRevenue || 0
+          case 'totalJobs': return currentBranchData?.branchSummary?.totalJobs || 0
+          case 'customerSatisfaction': return currentBranchData?.branchSummary?.customerSatisfaction || 0
+          case 'efficiency': return currentBranchData?.branchSummary?.efficiency || 0
+        }
+      }
+    }
+  }, [selectedBranch, dashboardData?.consolidated, currentBranchData])
+
+  // Memoize export data to prevent infinite re-renders
+  const exportData = useMemo(() => ({
+    branch: selectedBranch,
+    data: {
+      ...displayData,
+      totalRevenue: getBranchSummaryValue('totalRevenue'),
+      totalJobs: getBranchSummaryValue('totalJobs'),
+      customerRating: getBranchSummaryValue('customerSatisfaction'),
+      efficiency: getBranchSummaryValue('efficiency'),
+    },
+    timestamp: new Date().toISOString().split('T')[0]
+  }), [selectedBranch, displayData, getBranchSummaryValue])
+
+  // Handle branch change
+  const handleBranchChange = async (branch: BranchName | "ALL") => {
+    setSelectedBranch(branch)
+    await setBranch(branch)
   }
 
-  const dailyJobsData = [
-    { day: "Mon", completed: 45, pending: 12, cancelled: 3 },
-    { day: "Tue", completed: 52, pending: 8, cancelled: 2 },
-    { day: "Wed", completed: 38, pending: 15, cancelled: 4 },
-    { day: "Thu", completed: 48, pending: 10, cancelled: 1 },
-    { day: "Fri", completed: 55, pending: 6, cancelled: 2 },
-    { day: "Sat", completed: 42, pending: 18, cancelled: 5 },
-    { day: "Sun", completed: 28, pending: 22, cancelled: 3 }
-  ]
-
-  const serviceTypeDistribution = [
-    { name: "Regular Service", value: 35, color: "#3b82f6" },
-    { name: "Repairs", value: 28, color: "#f59e0b" },
-    { name: "Body Work", value: 20, color: "#84cc16" },
-    { name: "Accessories", value: 17, color: "#ef4444" }
-  ]
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'completed': return 'default'
-      case 'in-progress': return 'secondary' 
-      case 'pending': return 'outline'
-      default: return 'destructive'
-    }
+  // Handle refresh
+  const handleRefresh = async () => {
+    await refreshData()
   }
 
   // Handle loading states
-  if (metricsLoading || jobsLoading || advisorsLoading) {
+  if (dashboardLoading) {
     return (
       <AuthGuard allowedRoles={['service', 'admin']}>
         <DashboardLayout title="Service Dashboard">
-          <div className="flex items-center justify-center min-h-[400px]">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          </div>
+          <DashboardSkeleton />
         </DashboardLayout>
       </AuthGuard>
     )
   }
 
-  if (metricsError || !metrics) {
+  if (dashboardError || !dashboardData) {
     return (
       <AuthGuard allowedRoles={['service', 'admin']}>
         <DashboardLayout title="Service Dashboard">
           <div className="flex items-center justify-center min-h-[400px] text-center">
             <div>
               <p className="text-destructive mb-4">Error loading dashboard data</p>
-              <p className="text-muted-foreground">{metricsError}</p>
+              <p className="text-muted-foreground">{dashboardError}</p>
             </div>
           </div>
         </DashboardLayout>
@@ -108,321 +189,148 @@ export default function ServiceDashboard() {
   return (
     <AuthGuard allowedRoles={['service', 'admin']}>
       <DashboardLayout title="Service Dashboard">
-        <div className="space-y-8">
+        <div className="space-y-6">
           {/* Header Section */}
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900">
+              <h1 className="text-3xl font-bold tracking-tight text-gray-900">
                 Service Dashboard
               </h1>
-              <p className="text-muted-foreground mt-1">
-                Welcome back, {user?.name || 'Service Manager'}. Monitor your service operations.
+              <p className="text-xs text-muted-foreground mt-1">
+                Monitor service operations across all departments and branches
               </p>
             </div>
             <div className="flex items-center gap-3">
-              <Button variant="outline" size="sm">
-                <Clock className="h-4 w-4 mr-2" />
-                Schedule Job
+              {unreadCount > 0 && (
+                <Badge variant="destructive" className="animate-pulse">
+                  {unreadCount} alerts
+                </Badge>
+              )}
+              <ExportButton data={exportData} />
+              <Button variant="outline" size="sm" onClick={handleRefresh} disabled={dashboardLoading}>
+                <RefreshCw className={`h-4 w-4 mr-2 ${dashboardLoading ? 'animate-spin' : ''}`} />
+                Refresh
               </Button>
             </div>
           </div>
 
-          {/* Key Service Metrics */}
-          <MetricsGrid columns={4}>
-            <RevenueMetricCard
-              title="Service Revenue"
-              metric={metrics.service.totalRevenue}
-              icon={<Wrench className="h-4 w-4 text-primary" />}
-              description="vs last month"
-            />
+          {/* Branch Selection Tabs */}
+          <Tabs value={selectedBranch} onValueChange={(value) => handleBranchChange(value as BranchName | "ALL")}>
+            <TabsList className="grid w-full grid-cols-4 lg:w-96">
+              <TabsTrigger value="ALL">All Branches</TabsTrigger>
+              <TabsTrigger value="Palanpur">Palanpur</TabsTrigger>
+              <TabsTrigger value="Deesa">Deesa</TabsTrigger>
+              <TabsTrigger value="Patan">Patan</TabsTrigger>
+            </TabsList>
 
-            <PerformanceMetricCard
-              title="Jobs Completed"
-              metric={metrics.service.jobsCompleted}
-              icon={<CheckCircle className="h-4 w-4 text-primary" />}
-              description="vs last month"
-            />
+            <TabsContent value={selectedBranch} className="space-y-6">
+              {/* Department Summary KPIs */}
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <KPICard
+                  title="Total Revenue"
+                  value={formatCurrency(getBranchSummaryValue('totalRevenue'), true)}
+                  icon={<Target className="h-4 w-4" />}
+                  description="today"
+                />
+                <KPICard
+                  title="Total Jobs"
+                  value={getBranchSummaryValue('totalJobs')}
+                  icon={<Wrench className="h-4 w-4" />}
+                  description="active"
+                />
+                <KPICard
+                  title="Customer Rating"
+                  value={`${getBranchSummaryValue('customerSatisfaction').toFixed(1)}/5`}
+                  icon={<CheckCircle className="h-4 w-4" />}
+                  description="average"
+                />
+                <KPICard
+                  title="Efficiency"
+                  value={`${getBranchSummaryValue('efficiency').toFixed(1)}%`}
+                  icon={<TrendingUp className="h-4 w-4" />}
+                  description="overall"
+                />
+              </div>
 
-            <PerformanceMetricCard
-              title="Avg Job Value"
-              metric={metrics.service.avgJobValue}
-              icon={<Car className="h-4 w-4 text-primary" />}
-              description="vs last month"
-            />
+              {/* Department Specific Sections */}
+              <div className="space-y-8">
+                {/* Mechanical Service Department */}
+                <MechanicalSection displayData={displayData} />
 
-            <PerformanceMetricCard
-              title="Customer Rating"
-              metric={metrics.service.customerSatisfaction}
-              unit="rating"
-              icon={<Star className="h-4 w-4 text-primary" />}
-              description="vs last month"
-            />
-          </MetricsGrid>
+                {/* Bodyshop Department */}
+                <BodyshopSection displayData={displayData} />
 
-          {/* Department Breakdown */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground flex items-center gap-2">
-                  <Wrench className="h-5 w-5 text-primary" />
-                  Workshop
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Revenue</span>
-                    <span className="font-medium text-card-foreground">
-                      {MetricFormatter.formatCurrency(departmentData.workshop.revenue, true)}
-                    </span>
-                  </div>
-                  <Progress value={departmentData.workshop.revenuePercentage} className="mt-2" />
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Jobs Completed</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.workshop.jobs}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Avg Time</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.workshop.avgTime}h
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
+                {/* Spares Department */}
+                <SparesSection displayData={displayData} />
+              </div>
 
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground flex items-center gap-2">
-                  <Car className="h-5 w-5 text-primary" />
-                  Bodyshop
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Revenue</span>
-                    <span className="font-medium text-card-foreground">
-                      {MetricFormatter.formatCurrency(departmentData.bodyshop.revenue, true)}
-                    </span>
-                  </div>
-                  <Progress value={departmentData.bodyshop.revenuePercentage} className="mt-2" />
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Jobs Completed</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.bodyshop.jobs}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Avg Time</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.bodyshop.avgTime}h
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground flex items-center gap-2">
-                  <Users className="h-5 w-5 text-primary" />
-                  Accessories
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div>
-                  <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">Revenue</span>
-                    <span className="font-medium text-card-foreground">
-                      {MetricFormatter.formatCurrency(departmentData.accessories.revenue, true)}
-                    </span>
-                  </div>
-                  <Progress value={departmentData.accessories.revenuePercentage} className="mt-2" />
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Jobs Completed</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.accessories.jobs}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-muted-foreground">Avg Time</span>
-                  <span className="font-medium text-card-foreground">
-                    {departmentData.accessories.avgTime}h
-                  </span>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Charts Section */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Daily Jobs Chart */}
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground">Daily Job Status</CardTitle>
-                <CardDescription>Jobs completed, pending, and cancelled this week</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={dailyJobsData}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis 
-                      dataKey="day" 
-                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                    />
-                    <YAxis 
-                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                    />
-                    <Tooltip
-                      contentStyle={{ 
-                        backgroundColor: 'hsl(var(--background))',
-                        border: '1px solid hsl(var(--border))',
-                        borderRadius: '8px'
-                      }}
-                    />
-                    <Bar dataKey="completed" stackId="a" fill="#22c55e" name="Completed" />
-                    <Bar dataKey="pending" stackId="a" fill="#f59e0b" name="Pending" />
-                    <Bar dataKey="cancelled" stackId="a" fill="#ef4444" name="Cancelled" />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
-
-            {/* Service Type Distribution */}
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground">Service Type Distribution</CardTitle>
-                <CardDescription>Breakdown of service types this month</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={300}>
-                  <PieChart>
-                    <Pie
-                      data={serviceTypeDistribution}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={120}
-                      dataKey="value"
-                    >
-                      {serviceTypeDistribution.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-                <div className="mt-4 grid grid-cols-2 gap-2">
-                  {serviceTypeDistribution.map((item, index) => (
-                    <div key={index} className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
-                      <span className="text-card-foreground">{item.name}</span>
-                      <span className="text-muted-foreground ml-auto">{item.value}%</span>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          {/* Service Advisors and Recent Jobs */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Service Advisor Performance */}
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground">Service Advisor Performance</CardTitle>
-                <CardDescription>Top performing advisors with detailed metrics</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {advisors.slice(0, 4).map((advisor) => (
-                    <div
-                      key={advisor.id}
-                      className="flex items-center gap-4 p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                    >
-                      <Avatar className="h-12 w-12">
-                        <AvatarImage src={advisor.avatar || "/placeholder.svg"} alt={advisor.name} />
-                        <AvatarFallback className="bg-primary text-primary-foreground">
-                          {advisor.name
-                            .split(" ")
-                            .map((n) => n[0])
-                            .join("")}
-                        </AvatarFallback>
-                      </Avatar>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between">
-                          <h4 className="font-medium text-card-foreground">{advisor.name}</h4>
-                          <div className="flex items-center gap-1">
-                            <Star className="h-4 w-4 text-yellow-500 fill-current" />
-                            <span className="text-sm font-medium text-card-foreground">{advisor.rating}</span>
+              {/* Branch Comparison for ALL view */}
+              {selectedBranch === "ALL" && dashboardData.branches && (
+                <Card className="bg-card border-border">
+                  <CardHeader>
+                    <CardTitle className="text-card-foreground">Branch Performance Comparison</CardTitle>
+                    <CardDescription>Revenue and efficiency comparison across branches</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-4">
+                      {dashboardData.branches.map((branch) => (
+                        <div key={branch.branchName} className="flex items-center justify-between p-4 rounded-lg bg-muted/50">
+                          <div>
+                            <h3 className="font-medium text-card-foreground">{branch.branchName}</h3>
+                            <div className="text-sm text-muted-foreground">
+                              {branch.branchSummary.totalJobs} jobs • {branch.branchSummary.customerSatisfaction.toFixed(1)}/5 rating
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-medium text-card-foreground">
+                              {formatCurrency(branch.branchSummary.totalRevenue, true)}
+                            </div>
+                            <div className="text-sm text-muted-foreground">
+                              {branch.branchSummary.efficiency.toFixed(1)}% efficiency
+                            </div>
                           </div>
                         </div>
-                        <p className="text-sm text-muted-foreground">{advisor.specialization}</p>
-                        <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
-                          <span>{advisor.stats.jobs} jobs</span>
-                          <span>{MetricFormatter.formatCurrency(advisor.stats.revenue, true)} revenue</span>
-                          <span>{advisor.efficiency}% efficiency</span>
-                        </div>
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
+                  </CardContent>
+                </Card>
+              )}
 
-            {/* Recent Service Jobs */}
-            <Card className="bg-card border-border">
-              <CardHeader>
-                <CardTitle className="text-card-foreground">Recent Service Jobs</CardTitle>
-                <CardDescription>Latest jobs with detailed status and information</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-4">
-                  {jobs.slice(0, 4).map((job) => (
-                    <div key={job.id} className="p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
-                      <div className="flex items-start justify-between mb-2">
-                        <div>
-                          <h4 className="font-medium text-card-foreground">{job.id}</h4>
-                          <p className="text-sm text-muted-foreground">{job.customer.name}</p>
+              {/* Alerts Section */}
+              {alerts.length > 0 && (
+                <Card className="bg-card border-border border-l-4 border-l-orange-500">
+                  <CardHeader>
+                    <CardTitle className="text-card-foreground flex items-center gap-2">
+                      <AlertTriangle className="h-5 w-5 text-orange-600" />
+                      Service Alerts ({unreadCount} unread)
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="space-y-3">
+                      {alerts.slice(0, 3).map((alert) => (
+                        <div key={alert.id} className={`p-3 rounded-lg border-l-4 ${
+                          alert.priority === 'high' ? 'border-l-red-500 bg-red-50/50' :
+                          alert.priority === 'medium' ? 'border-l-yellow-500 bg-yellow-50/50' :
+                          'border-l-blue-500 bg-blue-50/50'
+                        }`}>
+                          <div className="flex items-start justify-between">
+                            <div className="flex-1">
+                              <p className="text-sm font-medium text-card-foreground">{alert.message}</p>
+                              <p className="text-xs text-muted-foreground mt-1">{alert.action}</p>
+                            </div>
+                            <Badge variant={alert.priority === 'high' ? 'destructive' : alert.priority === 'medium' ? 'default' : 'secondary'}>
+                              {alert.priority}
+                            </Badge>
+                          </div>
                         </div>
-                        <Badge variant={getStatusColor(job.status)} className="capitalize">
-                          {job.status.replace("-", " ")}
-                        </Badge>
-                      </div>
-                      <div className="space-y-1 text-sm text-muted-foreground">
-                        <p className="flex items-center gap-2">
-                          <Car className="h-3 w-3" />
-                          {job.vehicle.model} ({job.vehicle.registrationNumber})
-                        </p>
-                        <p className="flex items-center gap-2">
-                          <Wrench className="h-3 w-3" />
-                          {job.service.description}
-                        </p>
-                        <p className="flex items-center gap-2">
-                          <Users className="h-3 w-3" />
-                          {job.advisor.name}
-                        </p>
-                      </div>
-                      <div className="flex items-center justify-between mt-3">
-                        <span className="font-medium text-card-foreground">
-                          {MetricFormatter.formatCurrency(job.amount)}
-                        </span>
-                        {job.timeline.startTime && (
-                          <span className="text-xs text-muted-foreground">
-                            Started: {job.timeline.startTime}
-                          </span>
-                        )}
-                      </div>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
+                  </CardContent>
+                </Card>
+              )}
+
+            </TabsContent>
+          </Tabs>
         </div>
       </DashboardLayout>
     </AuthGuard>

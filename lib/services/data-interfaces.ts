@@ -6,6 +6,17 @@ import {
   ChartDataPoint,
   ApiResponse,
   PaginatedResponse,
+  // New Service Dashboard Types
+  ServiceDashboardData,
+  BranchMetrics,
+  MechanicalServiceMetrics,
+  BodyshopMetrics,
+  SparesMetrics,
+  ServiceDashboardFilters,
+  BranchName,
+  DateRange,
+  GDMSROData,
+  ServiceAlert,
 } from "@/lib/types";
 
 // Data Service Interfaces
@@ -60,4 +71,50 @@ export interface AdvisorStats {
   avgRating: number;
   efficiency: number;
   monthlyTrend: ChartDataPoint[];
+}
+
+// New Service Dashboard Interfaces
+export interface IServiceDashboardService {
+  // Main dashboard data
+  getDashboardData(
+    filters?: ServiceDashboardFilters
+  ): Promise<ApiResponse<ServiceDashboardData>>;
+
+  // Branch specific data
+  getBranchMetrics(
+    branch: BranchName,
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BranchMetrics>>;
+  getAllBranchesMetrics(
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BranchMetrics[]>>;
+
+  // Department specific data
+  getMechanicalServiceData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<MechanicalServiceMetrics>>;
+  getBodyshopData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<BodyshopMetrics>>;
+  getSparesData(
+    branch?: BranchName | "ALL",
+    dateRange?: DateRange
+  ): Promise<ApiResponse<SparesMetrics>>;
+
+  // GDMS Integration (for future)
+  getGDMSData(
+    date?: Date,
+    branch?: BranchName
+  ): Promise<ApiResponse<GDMSROData[]>>;
+
+  // Service specific alerts
+  getServiceAlerts(
+    branch?: BranchName,
+    department?: string
+  ): Promise<ApiResponse<ServiceAlert[]>>;
+
+  // Refresh data (mock implementation)
+  refreshDashboardData(): Promise<ApiResponse<boolean>>;
 }

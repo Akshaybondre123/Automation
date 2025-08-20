@@ -195,26 +195,12 @@ export default function LoginPage() {
                 Service
               </Button>
             </div>
-
-            <div className="mt-8 p-4 bg-gradient-to-r from-blue-50 to-cyan-50 rounded-xl border border-blue-100">
-              <p className="text-sm font-medium text-gray-700 mb-3 text-center">Demo Credentials</p>
-              <div className="text-xs text-gray-600 space-y-2">
-                <div className="flex justify-between items-center p-2 bg-white/60 rounded-lg">
-                  <span className="font-medium">Admin Access:</span>
-                  <span className="font-mono">admin@admin.com / admin</span>
-                </div>
-                <div className="flex justify-between items-center p-2 bg-white/60 rounded-lg">
-                  <span className="font-medium">Service Access:</span>
-                  <span className="font-mono">service@service.com / service</span>
-                </div>
-              </div>
-            </div>
           </CardContent>
         </Card>
 
         <div className="mt-6 text-center">
           <p className="text-xs text-gray-500">
-            Powered by Shubh Hyundai Dashboard System
+            Shubh Hyundai ERP System
             <br />
             Secure • Reliable • Efficient
           </p>

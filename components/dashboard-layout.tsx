@@ -6,7 +6,7 @@ import { useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/hooks/use-auth"
-import { Car, LogOut, Menu, X, BarChart3, Wrench } from "lucide-react"
+import { Car, LogOut, Menu, X, BarChart3, Wrench, Users, CreditCard, User, HelpCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 interface DashboardLayoutProps {
@@ -41,6 +41,40 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
     },
   ]
 
+  const managementNavigation = [
+    {
+      name: "Employees",
+      href: "/employees",
+      icon: Users,
+      description: "Staff management & performance",
+      roles: ["admin", "service"],
+    },
+    {
+      name: "Transactions",
+      href: "/transactions",
+      icon: CreditCard,
+      description: "Payment & billing records",
+      roles: ["admin", "service"],
+    },
+  ]
+
+  const bottomNavigation = [
+    {
+      name: "Profile",
+      href: "/profile",
+      icon: User,
+      description: "Account settings",
+      roles: ["admin", "service"],
+    },
+    {
+      name: "Help & Support",
+      href: "/help",
+      icon: HelpCircle,
+      description: "Get assistance",
+      roles: ["admin", "service"],
+    },
+  ]
+
   const isActiveRoute = (href: string) => {
     return pathname === href
   }
@@ -61,6 +95,12 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
       )}
       onClick={() => {
         if (hasAccess(item.roles)) {
+          // Mock functionality for new buttons - just show alert
+          if (item.href === "/employees" || item.href === "/transactions" || item.href === "/profile" || item.href === "/help") {
+            alert(`${item.name} feature coming soon!`)
+            if (isMobile) setSidebarOpen(false)
+            return
+          }
           router.push(item.href)
           if (isMobile) setSidebarOpen(false)
         }
@@ -104,17 +144,33 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
             </Button>
           </div>
 
-          <div className="flex-1 px-4 py-6">
+          <div className="flex-1 flex flex-col px-4 py-6">
             <div className="mb-6 p-3 bg-muted rounded-lg">
               <p className="text-sm font-medium text-card-foreground">{user?.name}</p>
               <p className="text-xs text-muted-foreground capitalize">{user?.role} Access</p>
             </div>
 
-            <nav className="space-y-2">
-              {navigation.map((item) => (
+            <nav className="flex-1 space-y-4">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3">Dashboards</p>
+                {navigation.map((item) => (
+                  <NavigationItem key={item.name} item={item} isMobile={true} />
+                ))}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3">Management</p>
+                {managementNavigation.map((item) => (
+                  <NavigationItem key={item.name} item={item} isMobile={true} />
+                ))}
+              </div>
+            </nav>
+
+            <div className="mt-auto pt-4 border-t border-border space-y-2">
+              {bottomNavigation.map((item) => (
                 <NavigationItem key={item.name} item={item} isMobile={true} />
               ))}
-            </nav>
+            </div>
           </div>
         </div>
       </div>
@@ -134,20 +190,34 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
             </div>
           </div>
 
-          <div className="flex-1 px-4 py-6">
-            <nav className="space-y-3">
-              <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3">Dashboards</p>
-              {navigation.map((item) => (
+          <div className="flex-1 flex flex-col px-4 py-6">
+            <nav className="flex-1 space-y-6">
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3">Dashboards</p>
+                {navigation.map((item) => (
+                  <NavigationItem key={item.name} item={item} />
+                ))}
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider px-3">Management</p>
+                {managementNavigation.map((item) => (
+                  <NavigationItem key={item.name} item={item} />
+                ))}
+              </div>
+            </nav>
+
+            <div className="mt-auto pt-6 border-t border-border space-y-3">
+              {bottomNavigation.map((item) => (
                 <NavigationItem key={item.name} item={item} />
               ))}
-            </nav>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Main content */}
       <div className="lg:pl-72">
-        {/* Top bar */}
         <div className="sticky top-0 z-40 bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/60 border-b border-border">
           <div className="flex h-16 items-center justify-between px-6">
             <div className="flex items-center gap-4">
@@ -177,7 +247,6 @@ export function DashboardLayout({ children, title }: DashboardLayoutProps) {
           </div>
         </div>
 
-        {/* Page content */}
         <main className="p-6">{children}</main>
       </div>
     </div>

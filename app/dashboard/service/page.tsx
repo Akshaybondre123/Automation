@@ -1,184 +1,163 @@
 "use client"
 
+import React from "react"
 import { AuthGuard } from "@/components/auth-guard"
 import { DashboardLayout } from "@/components/dashboard-layout"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { 
+  MetricsGrid, 
+  RevenueMetricCard, 
+  PerformanceMetricCard,
+  MetricFormatter 
+} from "@/components/ui/metric-cards"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Progress } from "@/components/ui/progress"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Progress } from "@/components/ui/progress"
 import {
-  TrendingUp,
-  TrendingDown,
   Wrench,
   Car,
   Users,
-  Calendar,
   CheckCircle,
-  DollarSign,
-  Star,
   Clock,
+  Star
 } from "lucide-react"
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts"
-import { extendedMockMetrics, serviceAdvisors, recentServiceJobs } from "@/lib/mock-data"
+import { useMetrics, useServiceJobs, useServiceAdvisors } from "@/hooks/use-data"
+import { useAuth } from "@/hooks/use-auth"
 
 export default function ServiceDashboard() {
+  const { user } = useAuth()
+  const { 
+    metrics, 
+    loading: metricsLoading, 
+    error: metricsError 
+  } = useMetrics()
+  
+  const { 
+    jobs, 
+    loading: jobsLoading
+  } = useServiceJobs({ status: ['pending', 'in-progress', 'completed'] })
+  
+  const { 
+    advisors, 
+    loading: advisorsLoading 
+  } = useServiceAdvisors()
+
+  // Mock data for charts (would come from service layer in real implementation)
+  const departmentData = {
+    workshop: { revenue: 450000, revenuePercentage: 75, jobs: 156, avgTime: 2.5 },
+    bodyshop: { revenue: 280000, revenuePercentage: 60, jobs: 45, avgTime: 8.5 },
+    accessories: { revenue: 120000, revenuePercentage: 85, jobs: 33, avgTime: 1.2 }
+  }
+
+  const dailyJobsData = [
+    { day: "Mon", completed: 45, pending: 12, cancelled: 3 },
+    { day: "Tue", completed: 52, pending: 8, cancelled: 2 },
+    { day: "Wed", completed: 38, pending: 15, cancelled: 4 },
+    { day: "Thu", completed: 48, pending: 10, cancelled: 1 },
+    { day: "Fri", completed: 55, pending: 6, cancelled: 2 },
+    { day: "Sat", completed: 42, pending: 18, cancelled: 5 },
+    { day: "Sun", completed: 28, pending: 22, cancelled: 3 }
+  ]
+
+  const serviceTypeDistribution = [
+    { name: "Regular Service", value: 35, color: "#3b82f6" },
+    { name: "Repairs", value: 28, color: "#f59e0b" },
+    { name: "Body Work", value: 20, color: "#84cc16" },
+    { name: "Accessories", value: 17, color: "#ef4444" }
+  ]
+
   const getStatusColor = (status: string) => {
     switch (status) {
-      case "completed":
-        return "default"
-      case "in-progress":
-        return "secondary"
-      case "pending":
-        return "outline"
-      default:
-        return "outline"
+      case 'completed': return 'default'
+      case 'in-progress': return 'secondary' 
+      case 'pending': return 'outline'
+      default: return 'destructive'
     }
   }
 
-  return (
-    <AuthGuard allowedRoles={["admin", "service"]}>
-      <DashboardLayout title="Service Dashboard">
-        <div className="space-y-6">
-          {/* Header with filters */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+  // Handle loading states
+  if (metricsLoading || jobsLoading || advisorsLoading) {
+    return (
+      <AuthGuard allowedRoles={['service', 'admin']}>
+        <DashboardLayout title="Service Dashboard">
+          <div className="flex items-center justify-center min-h-[400px]">
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+          </div>
+        </DashboardLayout>
+      </AuthGuard>
+    )
+  }
+
+  if (metricsError || !metrics) {
+    return (
+      <AuthGuard allowedRoles={['service', 'admin']}>
+        <DashboardLayout title="Service Dashboard">
+          <div className="flex items-center justify-center min-h-[400px] text-center">
             <div>
-              <h2 className="text-2xl font-bold text-foreground">Service Operations</h2>
-              <p className="text-muted-foreground">Monitor workshop, bodyshop, and accessories performance</p>
+              <p className="text-destructive mb-4">Error loading dashboard data</p>
+              <p className="text-muted-foreground">{metricsError}</p>
             </div>
-            <div className="flex gap-2">
-              <Select defaultValue="today">
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="today">Today</SelectItem>
-                  <SelectItem value="week">This Week</SelectItem>
-                  <SelectItem value="month">This Month</SelectItem>
-                </SelectContent>
-              </Select>
+          </div>
+        </DashboardLayout>
+      </AuthGuard>
+    )
+  }
+
+  return (
+    <AuthGuard allowedRoles={['service', 'admin']}>
+      <DashboardLayout title="Service Dashboard">
+        <div className="space-y-8">
+          {/* Header Section */}
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-3xl font-bold text-gray-900">
+                Service Dashboard
+              </h1>
+              <p className="text-muted-foreground mt-1">
+                Welcome back, {user?.name || 'Service Manager'}. Monitor your service operations.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
               <Button variant="outline" size="sm">
-                <Calendar className="h-4 w-4 mr-2" />
-                Export Report
+                <Clock className="h-4 w-4 mr-2" />
+                Schedule Job
               </Button>
             </div>
           </div>
 
-          {/* Enhanced Service KPI Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="bg-gradient-to-br from-card to-card/50 border-border shadow-sm hover:shadow-md transition-shadow">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-card-foreground">Total Revenue</CardTitle>
-                <DollarSign className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-card-foreground">
-                  ₹{(extendedMockMetrics.service.totalRevenue / 100000).toFixed(1)}L
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <Badge
-                    variant={extendedMockMetrics.service.revenueChange > 0 ? "default" : "destructive"}
-                    className="text-xs"
-                  >
-                    {extendedMockMetrics.service.revenueChange > 0 ? (
-                      <TrendingUp className="h-3 w-3 mr-1" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3 mr-1" />
-                    )}
-                    {Math.abs(extendedMockMetrics.service.revenueChange)}%
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">vs last month</span>
-                </div>
-                <Progress value={94.4} className="mt-2 h-2" />
-                <p className="text-xs text-muted-foreground mt-1">94.4% of target</p>
-              </CardContent>
-            </Card>
+          {/* Key Service Metrics */}
+          <MetricsGrid columns={4}>
+            <RevenueMetricCard
+              title="Service Revenue"
+              metric={metrics.service.totalRevenue}
+              icon={<Wrench className="h-4 w-4 text-primary" />}
+              description="vs last month"
+            />
 
-            <Card className="bg-gradient-to-br from-card to-card/50 border-border shadow-sm hover:shadow-md transition-shadow">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-card-foreground">Jobs Completed</CardTitle>
-                <CheckCircle className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-card-foreground">
-                  {extendedMockMetrics.service.jobsCompleted}
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <Badge
-                    variant={extendedMockMetrics.service.jobsChange > 0 ? "default" : "destructive"}
-                    className="text-xs"
-                  >
-                    {extendedMockMetrics.service.jobsChange > 0 ? (
-                      <TrendingUp className="h-3 w-3 mr-1" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3 mr-1" />
-                    )}
-                    {Math.abs(extendedMockMetrics.service.jobsChange)}%
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">vs last month</span>
-                </div>
-                <Progress value={85.6} className="mt-2 h-2" />
-                <p className="text-xs text-muted-foreground mt-1">85.6% of target</p>
-              </CardContent>
-            </Card>
+            <PerformanceMetricCard
+              title="Jobs Completed"
+              metric={metrics.service.jobsCompleted}
+              icon={<CheckCircle className="h-4 w-4 text-primary" />}
+              description="vs last month"
+            />
 
-            <Card className="bg-gradient-to-br from-card to-card/50 border-border shadow-sm hover:shadow-md transition-shadow">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-card-foreground">Avg Job Value</CardTitle>
-                <Car className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-card-foreground">
-                  ₹{extendedMockMetrics.service.avgJobValue.toLocaleString()}
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <Badge
-                    variant={extendedMockMetrics.service.avgJobValueChange > 0 ? "default" : "destructive"}
-                    className="text-xs"
-                  >
-                    {extendedMockMetrics.service.avgJobValueChange > 0 ? (
-                      <TrendingUp className="h-3 w-3 mr-1" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3 mr-1" />
-                    )}
-                    {Math.abs(extendedMockMetrics.service.avgJobValueChange)}%
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">vs last month</span>
-                </div>
-                <Progress value={90.2} className="mt-2 h-2" />
-                <p className="text-xs text-muted-foreground mt-1">90.2% of target</p>
-              </CardContent>
-            </Card>
+            <PerformanceMetricCard
+              title="Avg Job Value"
+              metric={metrics.service.avgJobValue}
+              icon={<Car className="h-4 w-4 text-primary" />}
+              description="vs last month"
+            />
 
-            <Card className="bg-gradient-to-br from-card to-card/50 border-border shadow-sm hover:shadow-md transition-shadow">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-card-foreground">Customer Rating</CardTitle>
-                <Star className="h-4 w-4 text-primary" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold text-card-foreground">
-                  {extendedMockMetrics.service.customerSatisfaction}/5
-                </div>
-                <div className="flex items-center gap-2 mt-1">
-                  <Badge
-                    variant={extendedMockMetrics.service.satisfactionChange > 0 ? "default" : "destructive"}
-                    className="text-xs"
-                  >
-                    {extendedMockMetrics.service.satisfactionChange > 0 ? (
-                      <TrendingUp className="h-3 w-3 mr-1" />
-                    ) : (
-                      <TrendingDown className="h-3 w-3 mr-1" />
-                    )}
-                    {Math.abs(extendedMockMetrics.service.satisfactionChange)}%
-                  </Badge>
-                  <span className="text-xs text-muted-foreground">vs last month</span>
-                </div>
-                <Progress value={88.9} className="mt-2 h-2" />
-                <p className="text-xs text-muted-foreground mt-1">88.9% of target</p>
-              </CardContent>
-            </Card>
-          </div>
+            <PerformanceMetricCard
+              title="Customer Rating"
+              metric={metrics.service.customerSatisfaction}
+              unit="rating"
+              icon={<Star className="h-4 w-4 text-primary" />}
+              description="vs last month"
+            />
+          </MetricsGrid>
 
           {/* Department Breakdown */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -194,21 +173,21 @@ export default function ServiceDashboard() {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Revenue</span>
                     <span className="font-medium text-card-foreground">
-                      ₹{(extendedMockMetrics.department.workshop.revenue / 100000).toFixed(1)}L
+                      {MetricFormatter.formatCurrency(departmentData.workshop.revenue, true)}
                     </span>
                   </div>
-                  <Progress value={extendedMockMetrics.department.workshop.revenuePercentage} className="mt-2" />
+                  <Progress value={departmentData.workshop.revenuePercentage} className="mt-2" />
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Jobs Completed</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.workshop.jobs}
+                    {departmentData.workshop.jobs}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Avg Time</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.workshop.avgTime}h
+                    {departmentData.workshop.avgTime}h
                   </span>
                 </div>
               </CardContent>
@@ -226,21 +205,21 @@ export default function ServiceDashboard() {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Revenue</span>
                     <span className="font-medium text-card-foreground">
-                      ₹{(extendedMockMetrics.department.bodyshop.revenue / 100000).toFixed(1)}L
+                      {MetricFormatter.formatCurrency(departmentData.bodyshop.revenue, true)}
                     </span>
                   </div>
-                  <Progress value={extendedMockMetrics.department.bodyshop.revenuePercentage} className="mt-2" />
+                  <Progress value={departmentData.bodyshop.revenuePercentage} className="mt-2" />
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Jobs Completed</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.bodyshop.jobs}
+                    {departmentData.bodyshop.jobs}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Avg Time</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.bodyshop.avgTime}h
+                    {departmentData.bodyshop.avgTime}h
                   </span>
                 </div>
               </CardContent>
@@ -258,21 +237,21 @@ export default function ServiceDashboard() {
                   <div className="flex justify-between text-sm">
                     <span className="text-muted-foreground">Revenue</span>
                     <span className="font-medium text-card-foreground">
-                      ₹{(extendedMockMetrics.department.accessories.revenue / 100000).toFixed(1)}L
+                      {MetricFormatter.formatCurrency(departmentData.accessories.revenue, true)}
                     </span>
                   </div>
-                  <Progress value={extendedMockMetrics.department.accessories.revenuePercentage} className="mt-2" />
+                  <Progress value={departmentData.accessories.revenuePercentage} className="mt-2" />
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Jobs Completed</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.accessories.jobs}
+                    {departmentData.accessories.jobs}
                   </span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Avg Time</span>
                   <span className="font-medium text-card-foreground">
-                    {extendedMockMetrics.department.accessories.avgTime}h
+                    {departmentData.accessories.avgTime}h
                   </span>
                 </div>
               </CardContent>
@@ -289,20 +268,25 @@ export default function ServiceDashboard() {
               </CardHeader>
               <CardContent>
                 <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={extendedMockMetrics.dailyJobsData}>
+                  <BarChart data={dailyJobsData}>
                     <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" />
-                    <XAxis dataKey="day" stroke="hsl(var(--muted-foreground))" />
-                    <YAxis stroke="hsl(var(--muted-foreground))" />
+                    <XAxis 
+                      dataKey="day" 
+                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                    />
+                    <YAxis 
+                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
+                    />
                     <Tooltip
-                      contentStyle={{
-                        backgroundColor: "hsl(var(--card))",
-                        border: "1px solid hsl(var(--border))",
-                        borderRadius: "var(--radius)",
+                      contentStyle={{ 
+                        backgroundColor: 'hsl(var(--background))',
+                        border: '1px solid hsl(var(--border))',
+                        borderRadius: '8px'
                       }}
                     />
-                    <Bar dataKey="completed" stackId="a" fill="hsl(var(--chart-1))" />
-                    <Bar dataKey="pending" stackId="a" fill="hsl(var(--chart-2))" />
-                    <Bar dataKey="cancelled" stackId="a" fill="hsl(var(--chart-5))" />
+                    <Bar dataKey="completed" stackId="a" fill="#22c55e" name="Completed" />
+                    <Bar dataKey="pending" stackId="a" fill="#f59e0b" name="Pending" />
+                    <Bar dataKey="cancelled" stackId="a" fill="#ef4444" name="Cancelled" />
                   </BarChart>
                 </ResponsiveContainer>
               </CardContent>
@@ -318,14 +302,14 @@ export default function ServiceDashboard() {
                 <ResponsiveContainer width="100%" height={300}>
                   <PieChart>
                     <Pie
-                      data={extendedMockMetrics.serviceTypeDistribution}
+                      data={serviceTypeDistribution}
                       cx="50%"
                       cy="50%"
                       innerRadius={60}
                       outerRadius={120}
                       dataKey="value"
                     >
-                      {extendedMockMetrics.serviceTypeDistribution.map((entry, index) => (
+                      {serviceTypeDistribution.map((entry, index) => (
                         <Cell key={`cell-${index}`} fill={entry.color} />
                       ))}
                     </Pie>
@@ -333,7 +317,7 @@ export default function ServiceDashboard() {
                   </PieChart>
                 </ResponsiveContainer>
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  {extendedMockMetrics.serviceTypeDistribution.map((item, index) => (
+                  {serviceTypeDistribution.map((item, index) => (
                     <div key={index} className="flex items-center gap-2 text-sm">
                       <div className="w-3 h-3 rounded-full" style={{ backgroundColor: item.color }} />
                       <span className="text-card-foreground">{item.name}</span>
@@ -345,9 +329,9 @@ export default function ServiceDashboard() {
             </Card>
           </div>
 
-          {/* Enhanced Advisor Performance and Recent Jobs */}
+          {/* Service Advisors and Recent Jobs */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Enhanced Advisor Performance */}
+            {/* Service Advisor Performance */}
             <Card className="bg-card border-border">
               <CardHeader>
                 <CardTitle className="text-card-foreground">Service Advisor Performance</CardTitle>
@@ -355,7 +339,7 @@ export default function ServiceDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {serviceAdvisors.map((advisor) => (
+                  {advisors.slice(0, 4).map((advisor) => (
                     <div
                       key={advisor.id}
                       className="flex items-center gap-4 p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
@@ -379,8 +363,8 @@ export default function ServiceDashboard() {
                         </div>
                         <p className="text-sm text-muted-foreground">{advisor.specialization}</p>
                         <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
-                          <span>{advisor.jobs} jobs</span>
-                          <span>₹{(advisor.revenue / 1000).toFixed(0)}K revenue</span>
+                          <span>{advisor.stats.jobs} jobs</span>
+                          <span>{MetricFormatter.formatCurrency(advisor.stats.revenue, true)} revenue</span>
                           <span>{advisor.efficiency}% efficiency</span>
                         </div>
                       </div>
@@ -390,7 +374,7 @@ export default function ServiceDashboard() {
               </CardContent>
             </Card>
 
-            {/* Enhanced Recent Jobs */}
+            {/* Recent Service Jobs */}
             <Card className="bg-card border-border">
               <CardHeader>
                 <CardTitle className="text-card-foreground">Recent Service Jobs</CardTitle>
@@ -398,12 +382,12 @@ export default function ServiceDashboard() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {recentServiceJobs.slice(0, 4).map((job) => (
+                  {jobs.slice(0, 4).map((job) => (
                     <div key={job.id} className="p-4 rounded-lg bg-muted/50 hover:bg-muted transition-colors">
                       <div className="flex items-start justify-between mb-2">
                         <div>
                           <h4 className="font-medium text-card-foreground">{job.id}</h4>
-                          <p className="text-sm text-muted-foreground">{job.customer}</p>
+                          <p className="text-sm text-muted-foreground">{job.customer.name}</p>
                         </div>
                         <Badge variant={getStatusColor(job.status)} className="capitalize">
                           {job.status.replace("-", " ")}
@@ -412,31 +396,27 @@ export default function ServiceDashboard() {
                       <div className="space-y-1 text-sm text-muted-foreground">
                         <p className="flex items-center gap-2">
                           <Car className="h-3 w-3" />
-                          {job.vehicle} ({job.regNo})
+                          {job.vehicle.model} ({job.vehicle.registrationNumber})
                         </p>
                         <p className="flex items-center gap-2">
                           <Wrench className="h-3 w-3" />
-                          {job.service}
+                          {job.service.description}
                         </p>
                         <p className="flex items-center gap-2">
-                          <Clock className="h-3 w-3" />
-                          {job.status === "completed"
-                            ? `${job.startTime} - ${job.completedTime}`
-                            : job.status === "in-progress"
-                              ? `Started: ${job.startTime}`
-                              : `Scheduled: ${job.scheduledTime}`}
+                          <Users className="h-3 w-3" />
+                          {job.advisor.name}
                         </p>
                       </div>
                       <div className="flex items-center justify-between mt-3">
-                        <span className="text-sm font-medium text-card-foreground">₹{job.amount.toLocaleString()}</span>
-                        <span className="text-xs text-muted-foreground">{job.advisor}</span>
+                        <span className="font-medium text-card-foreground">
+                          {MetricFormatter.formatCurrency(job.amount)}
+                        </span>
+                        {job.timeline.startTime && (
+                          <span className="text-xs text-muted-foreground">
+                            Started: {job.timeline.startTime}
+                          </span>
+                        )}
                       </div>
-                      {job.status === "in-progress" && job.progress && (
-                        <div className="mt-2">
-                          <Progress value={job.progress} className="h-2" />
-                          <p className="text-xs text-muted-foreground mt-1">{job.progress}% complete</p>
-                        </div>
-                      )}
                     </div>
                   ))}
                 </div>

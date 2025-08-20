@@ -1,8 +1,6 @@
 "use client"
 
-import type React from "react"
-
-import { useState } from "react"
+import React from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,55 +8,71 @@ import { Label } from "@/components/ui/label"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Car, Eye, EyeOff, Shield, Users } from "lucide-react"
+import { useForm } from "@/hooks/use-form"
+import { useAuth } from "@/hooks/use-auth"
+import { ValidationSchema } from "@/lib/services/interfaces"
 
-// Mock user data
-const mockUsers = [
-  { email: "admin@admin.com", password: "admin", role: "admin", name: "Admin User" },
-  { email: "service@service.com", password: "service", role: "service", name: "Service Manager" },
-]
+interface LoginFormData {
+  email: string
+  password: string
+}
+
+const loginValidationSchema: ValidationSchema = {
+  email: [
+    { type: 'required', message: 'Email is required' },
+    { type: 'email', message: 'Please enter a valid email address' }
+  ],
+  password: [
+    { type: 'required', message: 'Password is required' },
+    { type: 'minLength', value: 3, message: 'Password must be at least 3 characters' }
+  ]
+}
 
 export default function LoginPage() {
-  const [email, setEmail] = useState("")
-  const [password, setPassword] = useState("")
-  const [showPassword, setShowPassword] = useState(false)
-  const [error, setError] = useState("")
-  const [isLoading, setIsLoading] = useState(false)
+  const [showPassword, setShowPassword] = React.useState(false)
   const router = useRouter()
+  const { login: authLogin, loading: authLoading } = useAuth()
 
-  const handleLogin = async (e: React.FormEvent) => {
-    e.preventDefault()
-    setIsLoading(true)
-    setError("")
+  const {
+    values,
+    errors,
+    isSubmitting,
+    setValue,
+    handleSubmit,
+    setValues
+  } = useForm<LoginFormData>({
+    initialValues: { email: '', password: '' },
+    validationSchema: loginValidationSchema,
+    onSubmit: async (formData) => {
+      await authLogin(formData.email, formData.password)
+      
+      // Redirect will be handled by auth service
+      // Admin goes to /dashboard/master, Service goes to /dashboard/service
+    }
+  })
 
-    // Simulate API call delay
-    await new Promise((resolve) => setTimeout(resolve, 1500))
+  const quickLogin = React.useCallback((userType: 'admin' | 'service') => {
+    const credentials = {
+      admin: { email: 'admin@admin.com', password: 'admin' },
+      service: { email: 'service@service.com', password: 'service' }
+    }
+    
+    setValues(credentials[userType])
+  }, [setValues])
 
-    const user = mockUsers.find((u) => u.email === email && u.password === password)
-
-    if (user) {
-      // Store user data in localStorage (in real app, use secure tokens)
-      localStorage.setItem("user", JSON.stringify(user))
-
-      // Redirect based on role
-      if (user.role === "admin") {
-        router.push("/dashboard/master")
-      } else if (user.role === "service") {
-        router.push("/dashboard/service")
+  // Redirect authenticated users
+  React.useEffect(() => {
+    if (!authLoading && window.localStorage.getItem('user')) {
+      const user = JSON.parse(window.localStorage.getItem('user') || '{}')
+      if (user.role === 'admin') {
+        router.push('/dashboard/master')
+      } else if (user.role === 'service') {
+        router.push('/dashboard/service')
       }
-    } else {
-      setError("Invalid email or password. Please check your credentials.")
     }
+  }, [authLoading, router])
 
-    setIsLoading(false)
-  }
-
-  const quickLogin = (userType: "admin" | "service") => {
-    const user = mockUsers.find((u) => u.role === userType)
-    if (user) {
-      setEmail(user.email)
-      setPassword(user.password)
-    }
-  }
+  const isLoading = authLoading || isSubmitting
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-cyan-50 flex items-center justify-center p-4">
@@ -77,8 +91,9 @@ export default function LoginPage() {
               <span className="text-sm text-muted-foreground">Secure access to your dealership data</span>
             </CardDescription>
           </CardHeader>
+          
           <CardContent className="space-y-6">
-            <form onSubmit={handleLogin} className="space-y-5">
+            <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-sm font-medium text-gray-700">
                   Email Address
@@ -87,12 +102,16 @@ export default function LoginPage() {
                   id="email"
                   type="email"
                   placeholder="Enter your email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  value={values.email}
+                  onChange={(e) => setValue('email', e.target.value)}
                   className="h-11 bg-white/50 border-gray-200 focus:border-primary focus:ring-primary"
-                  required
+                  disabled={isLoading}
                 />
+                {errors.email && (
+                  <p className="text-sm text-destructive">{errors.email}</p>
+                )}
               </div>
+              
               <div className="space-y-2">
                 <Label htmlFor="password" className="text-sm font-medium text-gray-700">
                   Password
@@ -102,10 +121,10 @@ export default function LoginPage() {
                     id="password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Enter your password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    value={values.password}
+                    onChange={(e) => setValue('password', e.target.value)}
                     className="h-11 bg-white/50 border-gray-200 focus:border-primary focus:ring-primary pr-10"
-                    required
+                    disabled={isLoading}
                   />
                   <Button
                     type="button"
@@ -113,15 +132,21 @@ export default function LoginPage() {
                     size="sm"
                     className="absolute right-0 top-0 h-11 px-3 hover:bg-transparent"
                     onClick={() => setShowPassword(!showPassword)}
+                    disabled={isLoading}
                   >
                     {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
                 </div>
+                {errors.password && (
+                  <p className="text-sm text-destructive">{errors.password}</p>
+                )}
               </div>
 
-              {error && (
+              {Object.keys(errors).length > 0 && (
                 <Alert variant="destructive" className="bg-red-50 border-red-200">
-                  <AlertDescription className="text-red-800">{error}</AlertDescription>
+                  <AlertDescription className="text-red-800">
+                    Please fix the errors above to continue.
+                  </AlertDescription>
                 </Alert>
               )}
 
@@ -155,6 +180,7 @@ export default function LoginPage() {
                 variant="outline"
                 onClick={() => quickLogin("admin")}
                 className="h-11 bg-white/50 border-gray-200 hover:bg-gray-50 transition-colors"
+                disabled={isLoading}
               >
                 <Shield className="h-4 w-4 mr-2" />
                 Admin
@@ -163,6 +189,7 @@ export default function LoginPage() {
                 variant="outline"
                 onClick={() => quickLogin("service")}
                 className="h-11 bg-white/50 border-gray-200 hover:bg-gray-50 transition-colors"
+                disabled={isLoading}
               >
                 <Users className="h-4 w-4 mr-2" />
                 Service

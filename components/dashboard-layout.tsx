@@ -5,7 +5,7 @@ import type React from "react"
 import { useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { getCurrentUser, logout } from "@/lib/auth"
+import { useAuth } from "@/hooks/use-auth"
 import { Car, LogOut, Menu, X, BarChart3, Wrench } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -16,13 +16,9 @@ interface DashboardLayoutProps {
 
 export function DashboardLayout({ children, title }: DashboardLayoutProps) {
   const [sidebarOpen, setSidebarOpen] = useState(false)
-  const user = getCurrentUser()
+  const { user, logout: handleLogout } = useAuth()
   const router = useRouter()
   const pathname = usePathname()
-
-  const handleLogout = () => {
-    logout()
-  }
 
   const navigation = [
     ...(user?.role === "admin"

@@ -1,47 +1,31 @@
 "use client"
 
-import type React from "react"
-
-import { useEffect, useState } from "react"
-import { useRouter } from "next/navigation"
-import { getCurrentUser, type User } from "@/lib/auth"
+import React from "react"
+import { UserRole } from "@/lib/types"
+import { useAuthGuard } from "@/hooks/use-auth"
 
 interface AuthGuardProps {
   children: React.ReactNode
-  allowedRoles?: string[]
+  allowedRoles?: UserRole[]
 }
 
+/**
+ * AuthGuard component that protects routes based on authentication and roles
+ */
 export function AuthGuard({ children, allowedRoles }: AuthGuardProps) {
-  const [user, setUser] = useState<User | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const router = useRouter()
+  const { user, loading, isAuthenticated, hasAccess } = useAuthGuard(allowedRoles)
 
-  useEffect(() => {
-    const currentUser = getCurrentUser()
-
-    if (!currentUser) {
-      router.push("/")
-      return
-    }
-
-    if (allowedRoles && !allowedRoles.includes(currentUser.role) && currentUser.role !== "admin") {
-      router.push("/dashboard/service") // Redirect to service dashboard if no access
-      return
-    }
-
-    setUser(currentUser)
-    setIsLoading(false)
-  }, [router, allowedRoles])
-
-  if (isLoading) {
+  // Show loading spinner while checking authentication
+  if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
       </div>
     )
   }
 
-  if (!user) {
+  // If not authenticated or no access, the hook will handle redirects
+  if (!isAuthenticated || !hasAccess) {
     return null
   }
 
